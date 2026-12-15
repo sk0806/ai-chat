@@ -376,5 +376,190 @@ void main() {
         'sk-test-123456',
       );
     });
+
+    testWidgets('完整流式发送流程：展示用户消息、清空输入框、渲染 Markdown 并恢复发送按钮', (
+      tester,
+    ) async {
+      final repo = _ControllableChatRepository();
+      await tester.pumpWidget(_buildTestApp(repo));
+      await tester.pumpAndSettle();
+
+      final inputFinder = find.byKey(const ValueKey<String>('chat_input_field'));
+      final sendFinder = find.byKey(const ValueKey<String>('chat_send_button'));
+      final stopFinder = find.byKey(const ValueKey<String>('chat_stop_button'));
+
+      await tester.enterText(inputFinder, '演示 Markdown 流式回复');
+      await tester.pump();
+      await tester.tap(sendFinder);
+      await tester.pump();
+      await tester.pump();
+
+      // 发送后输入框已清空，用户消息立刻上屏，按钮切换为停止
+      expect(tester.widget<TextField>(inputFinder).controller?.text, isEmpty);
+      expect(find.text('演示 Markdown 流式回复'), findsOneWidget);
+      expect(stopFinder, findsOneWidget);
+      expect(sendFinder, findsNothing);
+
+      final controller = repo.activeControllers.single;
+      controller.add(const AiStreamDelta(textDelta: '### 核心结论\n\n'));
+      controller.add(const AiStreamDelta(textDelta: '- 支持 **Markdown** 渲染\n'));
+      await tester.pump();
+
+      expect(find.text('核心结论'), findsOneWidget);
+      expect(find.text('生成中...'), findsOneWidget);
+
+      controller.add(const AiStreamDelta(textDelta: '```dart\nprint(1);\n```'));
+      controller.add(const AiStreamDelta.done(finishReason: 'stop'));
+      await controller.close();
+      await tester.pumpAndSettle();
+
+      // 完成后隐藏生成中指示器，停止按钮切回发送按钮（因输入框为空处于禁用）
+      expect(find.text('生成中...'), findsNothing);
+      expect(find.text('print(1);'), findsOneWidget);
+      expect(stopFinder, findsNothing);
+      expect(sendFinder, findsOneWidget);
+      expect(tester.widget<FilledButton>(sendFinder).onPressed, isNull);
+    });
+
+    testWidgets('流式输出半段后断流失败：保留已有部分文本并展示重试按钮，点击原地重试不产生重复用户消息', (
+      tester,
+    ) async {
+      final repo = _ControllableChatRepository();
+      await tester.pumpWidget(_buildTestApp(repo));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('chat_input_field')),
+        'broken_stream',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey<String>('chat_send_button')));
+      await tester.pump();
+      await tester.pump();
+
+      final c1 = repo.activeControllers[0];
+      c1.add(const AiStreamDelta(textDelta: '断流前已输出的前半段内容'));
+      await tester.pump();
+
+      c1.addError(
+        const ChatException(
+          type: ChatErrorType.network,
+          message: '服务端连接异常中断，未收到完整结束标记',
+        ),
+      );
+      await c1.close();
+      await tester.pumpAndSettle();
+
+      // 保留部分输出 + 展示错误标题、详细原因与可点击的重试按钮
+      expect(find.text('断流前已输出的前半段内容'), findsOneWidget);
+      expect(find.text('网络异常'), findsOneWidget);
+      expect(find.text('服务端连接异常中断，未收到完整结束标记'), findsOneWidget);
+      expect(find.text('重试'), findsOneWidget);
+
+      // 点击重试按钮后原地重置为 pending 且用户消息只有 1 条
+      await tester.tap(find.text('重试'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('broken_stream'), findsOneWidget);
+      expect(find.text('正在思考...'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('chat_stop_button')),
+        findsOneWidget,
+      );
+
+      final c2 = repo.activeControllers[1];
+      c2.add(const AiStreamDelta(textDelta: '断流重试后的完整输出'));
+      c2.add(const AiStreamDelta.done(finishReason: 'stop'));
+      await c2.close();
+      await tester.pumpAndSettle();
+
+      expect(find.text('broken_stream'), findsOneWidget);
+      expect(find.text('断流重试后的完整输出'), findsOneWidget);
+      expect(find.text('网络异常'), findsNothing);
+    });
+
+    testWidgets('清空记录弹窗：取消保留历史，确认后清空并回到空态引导页', (tester) async {
+      final repo = _ControllableChatRepository(
+        initial: [
+          ChatMessage.user(id: 'u-1', content: '待清空的历史消息', sequence: 1),
+          ChatMessage.assistantPending(id: 'a-1', sequence: 2)
+              .appendDelta('历史 AI 回复')
+              .markCompleted(),
+        ],
+      );
+      await tester.pumpWidget(_buildTestApp(repo));
+      await tester.pumpAndSettle();
+
+      expect(find.text('待清空的历史消息'), findsOneWidget);
+      final clearButton = find.widgetWithIcon(
+        IconButton,
+        Icons.delete_outline_rounded,
+      );
+      expect(tester.widget<IconButton>(clearButton).onPressed, isNotNull);
+
+      // 首次点击后选择「取消」
+      await tester.tap(clearButton);
+      await tester.pumpAndSettle();
+      expect(find.text('清空聊天记录'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(find.text('待清空的历史消息'), findsOneWidget);
+
+      // 再次点击后选择「清空」
+      await tester.tap(clearButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('清空'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('待清空的历史消息'), findsNothing);
+      expect(find.text('开始一段新对话'), findsOneWidget);
+      expect(tester.widget<IconButton>(clearButton).onPressed, isNull);
+    });
+
+    testWidgets('强杀恢复历史展示：带内容残留显示已停止提示，无内容残留显示意外中断并支持原地重试', (
+      tester,
+    ) async {
+      final recoveredWithContent = ChatMessage.assistantPending(
+        id: 'a-crash-content',
+        sequence: 2,
+      ).appendDelta('强杀前已落盘的半段内容').recoverFromCrash();
+      final recoveredEmpty = ChatMessage.assistantPending(
+        id: 'a-crash-empty',
+        sequence: 4,
+      ).recoverFromCrash();
+
+      final repo = _ControllableChatRepository(
+        initial: [
+          ChatMessage.user(id: 'u-1', content: '第一问', sequence: 1),
+          recoveredWithContent,
+          ChatMessage.user(id: 'u-2', content: '第二问', sequence: 3),
+          recoveredEmpty,
+        ],
+      );
+      await tester.pumpWidget(_buildTestApp(repo));
+      await tester.pumpAndSettle();
+
+      expect(find.text('强杀前已落盘的半段内容'), findsOneWidget);
+      expect(find.text('已停止生成（应用上次意外关闭）'), findsOneWidget);
+      expect(find.text('生成意外中断'), findsOneWidget);
+      expect(find.text('上次生成意外中断，请点击重试'), findsOneWidget);
+      expect(find.text('重试'), findsOneWidget);
+
+      // 点击无内容中断气泡的重试按钮并验证恢复成功
+      await tester.tap(find.text('重试'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('正在思考...'), findsOneWidget);
+      final retryController = repo.activeControllers.single;
+      retryController.add(const AiStreamDelta(textDelta: '强杀后原地重试恢复成功'));
+      retryController.add(const AiStreamDelta.done(finishReason: 'stop'));
+      await retryController.close();
+      await tester.pumpAndSettle();
+
+      expect(find.text('强杀后原地重试恢复成功'), findsOneWidget);
+      expect(find.text('生成意外中断'), findsNothing);
+    });
   });
 }

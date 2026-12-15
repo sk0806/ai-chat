@@ -20,6 +20,9 @@ class _NoopChatApiClient implements ChatApiClient {
   }) {
     return const Stream<AiStreamDelta>.empty();
   }
+
+  @override
+  void close({bool force = false}) {}
 }
 
 void main() {

@@ -25,7 +25,11 @@ final chatLocalDataSourceProvider = Provider<ChatLocalDataSource>((ref) {
 });
 
 final chatApiClientProvider = Provider<ChatApiClient>((ref) {
-  return OpenAiCompatibleChatApiClient();
+  final client = OpenAiCompatibleChatApiClient();
+  ref.onDispose(() {
+    client.close();
+  });
+  return client;
 });
 
 final chatRepositoryProvider = Provider<ChatRepository>((ref) {

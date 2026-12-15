@@ -220,8 +220,14 @@ function handleTimeout(req, res, { afterFirstChunk }) {
       timer = null;
     }
   };
-  req.on('close', () => {
-    console.log(`[MockSSE] Client closed connection during ${mode}`);
+  res.on('close', () => {
+    if (!res.writableEnded) {
+      console.log(`[MockSSE] Client closed connection during ${mode}`);
+    }
+    clearHold();
+  });
+  req.on('aborted', () => {
+    console.log(`[MockSSE] Client aborted request during ${mode}`);
     clearHold();
   });
 

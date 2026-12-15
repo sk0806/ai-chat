@@ -20,6 +20,11 @@
 !.env.example
 .env.json
 .env.*.json
+dart_defines.json
+dart_defines.*.json
+*.pem
+*.p12
+*.mobileprovision
 
 # Node.js (mock_server)
 **/node_modules/

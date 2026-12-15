@@ -42,8 +42,14 @@ class SettingsState {
 
 /// 数据源配置 ViewModel：负责本地 Mock SSE 与真实 OpenAI/火山方舟接口切换及分模式安全落盘。
 class SettingsViewModel extends Notifier<SettingsState> {
+  bool _disposed = false;
+
   @override
   SettingsState build() {
+    _disposed = false;
+    ref.onDispose(() {
+      _disposed = true;
+    });
     return SettingsState(
       settings: AiProviderSettings.fromEnvironment(),
       isLoaded: false,
@@ -54,14 +60,23 @@ class SettingsViewModel extends Notifier<SettingsState> {
     final storage = ref.read(secureConfigStorageProvider);
     try {
       final loaded = await storage.loadSettings();
+      if (_disposed) {
+        return;
+      }
       state = SettingsState(settings: loaded, isLoaded: true);
     } catch (_) {
+      if (_disposed) {
+        return;
+      }
       state = state.copyWith(isLoaded: true);
     }
   }
 
   /// 保存完整多模式配置集合（保留未激活模式的历史配置不被清空）。
   Future<void> saveSettings(AiProviderSettings settings) async {
+    if (_disposed) {
+      return;
+    }
     state = SettingsState(settings: settings, isLoaded: true);
     final storage = ref.read(secureConfigStorageProvider);
     await storage.saveSettings(settings);

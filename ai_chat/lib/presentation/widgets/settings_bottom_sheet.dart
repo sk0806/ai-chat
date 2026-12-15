@@ -190,6 +190,15 @@ class _SettingsBottomSheetState extends ConsumerState<SettingsBottomSheet> {
                   ),
                 ],
               ),
+              const SizedBox(height: 6),
+              Text(
+                '真机联调：Android 可执行 adb reverse tcp:8787 tcp:8787 复用 127.0.0.1；'
+                '或填入 mock_server 启动日志中的局域网 IP（如 http://192.168.x.x:8787/v1）。',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  height: 1.35,
+                ),
+              ),
             ],
             const SizedBox(height: 12),
             TextField(

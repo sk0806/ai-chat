@@ -19,9 +19,9 @@ lib/
 flutter pub get
 
 # 静态代码检查
-flutter analyze
+flutter analyze --fatal-infos
 
-# 运行全部单元与 Widget 测试（40 项）
+# 运行全部单元与 Widget 测试（46 项）
 flutter test
 
 # 默认本地 Mock SSE 启动

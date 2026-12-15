@@ -5,8 +5,15 @@
 *.swp
 .DS_Store
 .env
+.env.*
+!.env.example
 .env.json
 .env.*.json
+dart_defines.json
+dart_defines.*.json
+*.pem
+*.p12
+*.mobileprovision
 .atom/
 .build/
 .buildlog/

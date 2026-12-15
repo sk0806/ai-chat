@@ -28,6 +28,9 @@ abstract class ChatApiClient {
     required AiProviderConfig config,
     CancelToken? cancelToken,
   });
+
+  /// 释放底层 HTTP 客户端连接池资源。
+  void close({bool force = false}) {}
 }
 
 /// OpenAI Chat Completions 兼容协议流式客户端（兼容火山方舟与本地 Mock SSE）。
@@ -37,6 +40,12 @@ class OpenAiCompatibleChatApiClient implements ChatApiClient {
   final Dio _dio;
 
   static const int _maxErrorBodyBytes = 16 * 1024;
+  static const Duration _errorBodyReadTimeout = Duration(seconds: 5);
+
+  @override
+  void close({bool force = false}) {
+    _dio.close(force: force);
+  }
 
   @override
   Stream<AiStreamDelta> streamChat({
@@ -53,14 +62,14 @@ class OpenAiCompatibleChatApiClient implements ChatApiClient {
     var finished = false;
     String? lastFinishReason;
 
-    void abortUnderlying(String reason) {
+    Future<void> abortUnderlying(String reason) async {
       if (!internalCancelToken.isCancelled) {
         internalCancelToken.cancel(reason);
       }
       final sub = sseSubscription;
       sseSubscription = null;
       if (sub != null) {
-        unawaited(sub.cancel());
+        await sub.cancel();
       }
     }
 
@@ -69,7 +78,7 @@ class OpenAiCompatibleChatApiClient implements ChatApiClient {
         return;
       }
       finished = true;
-      abortUnderlying('stream_failed_${exception.type.wireValue}');
+      unawaited(abortUnderlying('stream_failed_${exception.type.wireValue}'));
       controller.addError(exception, stackTrace);
       unawaited(controller.close());
     }
@@ -80,7 +89,7 @@ class OpenAiCompatibleChatApiClient implements ChatApiClient {
       }
       finished = true;
       controller.add(AiStreamDelta.done(finishReason: finishReason));
-      abortUnderlying('stream_completed');
+      unawaited(abortUnderlying('stream_completed'));
       unawaited(controller.close());
     }
 
@@ -89,7 +98,7 @@ class OpenAiCompatibleChatApiClient implements ChatApiClient {
         return;
       }
       cancelledByUser = true;
-      abortUnderlying('user_cancelled');
+      unawaited(abortUnderlying('user_cancelled'));
       if (!controller.isClosed) {
         finished = true;
         controller.addError(
@@ -116,7 +125,25 @@ class OpenAiCompatibleChatApiClient implements ChatApiClient {
         return;
       }
 
-      final endpoint = resolveCompletionsEndpoint(config.baseUrl);
+      final String endpoint;
+      final String model;
+      try {
+        endpoint = resolveCompletionsEndpoint(config.baseUrl);
+        model = config.model.trim();
+        if (model.isEmpty) {
+          throw const ChatException(
+            type: ChatErrorType.unknown,
+            message: '模型名称（Model / Endpoint ID）不能为空，请在右上角接口配置中填写',
+          );
+        }
+      } on ChatException catch (error, stackTrace) {
+        emitErrorAndClose(error, stackTrace);
+        return;
+      } catch (error, stackTrace) {
+        emitErrorAndClose(_mapGenericError(error), stackTrace);
+        return;
+      }
+
       final headers = <String, Object>{
         'Accept': 'text/event-stream',
         'Content-Type': 'application/json; charset=utf-8',
@@ -126,7 +153,7 @@ class OpenAiCompatibleChatApiClient implements ChatApiClient {
       }
 
       final requestPayload = <String, Object>{
-        'model': config.model,
+        'model': model,
         'stream': true,
         'messages': contextMessages
             .where((msg) => msg.isIncludedInContext)
@@ -172,7 +199,12 @@ class OpenAiCompatibleChatApiClient implements ChatApiClient {
       }
 
       if (cancelledByUser || disposed) {
-        abortUnderlying('cancelled_after_headers');
+        // 若在拿到响应头瞬间被取消，主动退订响应流以确保底层 Socket 立即释放
+        final bodyStream = response.data?.stream;
+        if (bodyStream != null) {
+          unawaited(bodyStream.listen((_) {}, onError: (_, _) {}).cancel());
+        }
+        unawaited(abortUnderlying('cancelled_after_headers'));
         handleExternalCancel();
         return;
       }
@@ -284,7 +316,7 @@ class OpenAiCompatibleChatApiClient implements ChatApiClient {
       },
       onCancel: () {
         disposed = true;
-        abortUnderlying('subscription_cancelled');
+        return abortUnderlying('subscription_cancelled');
       },
     );
 
@@ -484,7 +516,7 @@ class OpenAiCompatibleChatApiClient implements ChatApiClient {
     try {
       if (data is ResponseBody) {
         final bytes = <int>[];
-        await for (final chunk in data.stream) {
+        await for (final chunk in data.stream.timeout(_errorBodyReadTimeout)) {
           final remaining = _maxErrorBodyBytes - bytes.length;
           if (remaining <= 0) {
             break;

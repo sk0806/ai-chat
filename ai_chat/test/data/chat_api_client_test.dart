@@ -24,6 +24,8 @@ class _FakeHttpClientAdapter implements HttpClientAdapter {
   _FakeHttpClientAdapter(this._handler);
 
   final _MockFetchHandler _handler;
+  bool isClosed = false;
+  bool closedForce = false;
 
   @override
   Future<ResponseBody> fetch(
@@ -35,7 +37,10 @@ class _FakeHttpClientAdapter implements HttpClientAdapter {
   }
 
   @override
-  void close({bool force = false}) {}
+  void close({bool force = false}) {
+    isClosed = true;
+    closedForce = force;
+  }
 }
 
 void main() {
@@ -435,6 +440,57 @@ void main() {
       expect(received, [const AiStreamDelta(textDelta: '首字')]);
       expect(underlyingCancelled, isTrue);
       await rawController.close();
+    });
+
+    test('Base URL 或 Model 为空时通过错误流优雅报错，不产生未捕获异常', () async {
+      final adapter = _FakeHttpClientAdapter(
+        (_, _, _) async => ResponseBody.fromString('', 200),
+      );
+      final client = OpenAiCompatibleChatApiClient(
+        dio: createChatDio(httpClientAdapter: adapter),
+      );
+
+      await expectLater(
+        client
+            .streamChat(
+              contextMessages: sampleContext,
+              config: defaultConfig.copyWith(baseUrl: '   '),
+            )
+            .toList(),
+        throwsA(
+          isA<ChatException>()
+              .having((e) => e.type, 'type', ChatErrorType.unknown)
+              .having((e) => e.message, 'message', contains('Base URL')),
+        ),
+      );
+
+      await expectLater(
+        client
+            .streamChat(
+              contextMessages: sampleContext,
+              config: defaultConfig.copyWith(model: ''),
+            )
+            .toList(),
+        throwsA(
+          isA<ChatException>()
+              .having((e) => e.type, 'type', ChatErrorType.unknown)
+              .having((e) => e.message, 'message', contains('模型名称')),
+        ),
+      );
+    });
+
+    test('close() 正确释放底层 Dio 与 HttpClientAdapter 连接资源', () {
+      final adapter = _FakeHttpClientAdapter(
+        (_, _, _) async => ResponseBody.fromString('', 200),
+      );
+      final client = OpenAiCompatibleChatApiClient(
+        dio: createChatDio(httpClientAdapter: adapter),
+      );
+
+      expect(adapter.isClosed, isFalse);
+      client.close(force: true);
+      expect(adapter.isClosed, isTrue);
+      expect(adapter.closedForce, isTrue);
     });
   });
 }
