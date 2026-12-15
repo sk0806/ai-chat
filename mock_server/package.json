@@ -1,0 +1,10 @@
+{
+  "name": "ai-chat-mock-sse-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Standalone OpenAI-compatible Mock SSE server for AI Chat testing.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  }
+}

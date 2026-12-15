@@ -1,0 +1,68 @@
+# OS & Editor
+.DS_Store
+*.swp
+*.log
+*.class
+*.pyc
+**/.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+
+# Explicitly include repository docs (overrides global gitignore if present)
+!docs/
+!docs/**
+
+# Secrets & Local Environment
+.env
+.env.*
+!.env.example
+.env.json
+.env.*.json
+
+# Node.js (mock_server)
+**/node_modules/
+
+# Flutter & Dart
+**/build/
+**/.dart_tool/
+**/.pub-cache/
+**/.pub/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/coverage/
+**/doc/api/
+**/app.*.symbols
+**/app.*.map.json
+
+# Android local / generated
+**/android/local.properties
+**/android/.gradle/
+**/android/captures/
+**/android/.cxx/
+**/android/app/debug/
+**/android/app/profile/
+**/android/app/release/
+**/android/key.properties
+**/android/**/*.jks
+**/android/**/*.keystore
+
+# iOS local / generated
+**/ios/.symlinks/
+**/ios/Pods/
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/flutter_export_environment.sh
+**/ios/Flutter/.last_build_id
+**/ios/Flutter/ephemeral/
+**/ios/Flutter/flutter_assets/
+**/ios/Flutter/App.framework
+**/ios/Flutter/Flutter.framework
+**/ios/Flutter/Flutter.podspec
+**/ios/Runner/GeneratedPluginRegistrant.*
+**/ios/**/*.pbxuser
+**/ios/**/*.mode1v3
+**/ios/**/*.mode2v3
+**/ios/**/*.perspectivev3
+**/ios/**/xcuserdata/
+**/ios/**/DerivedData/
