@@ -1,7 +1,6 @@
 # Flutter AI Chat（移动端流式对话应用 + 本地 Mock SSE 服务）
 
 面向 Android / iOS 的 Flutter AI 聊天页面工程，重点解决 **SSE 字节流解析、流式渲染、可靠停止、异常分类与原地重试、智能吸底自动滚动、SQLite 持久化与强杀恢复** 等移动端核心场景，并配套零外部依赖的 OpenAI 兼容本地 Mock SSE 服务。
-<img width="1080" height="2400" alt="ce66eeff128186333379935f7340f76b" src="https://github.com/user-attachments/assets/62704681-5041-457a-89a0-b694f1271161" />
 
 ---
 
@@ -18,6 +17,7 @@
 > 若在 Android 首次构建时遇到 Gradle/JDK/Android SDK 相关问题，可参考排查文档：[docs/ai-dev-log/06-android-build-troubleshooting.md](docs/ai-dev-log/06-android-build-troubleshooting.md)。
 
 ---
+<img width="720" height="1600" alt="ce66eeff128186333379935f7340f76b" src="https://github.com/user-attachments/assets/62704681-5041-457a-89a0-b694f1271161" />
 
 ## 二、快速启动（本地 Mock SSE 服务 + Flutter App）
 
